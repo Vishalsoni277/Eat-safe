@@ -1,0 +1,46 @@
+{
+  "version": "2026.12",
+  "last_updated": "2026-12-03",
+  "rules": [
+    {
+      "id": "e171",
+      "keywords": ["titanium dioxide", "e171", "ci 77891"],
+      "name_en": "Titanium Dioxide (E171)",
+      "name_hi": "टिटेनियम डाइऑक्साइड (E171)",
+      "banned_in": ["EU", "UK", "Switzerland", "Norway", "Germany", "France", "Saudi Arabia", "Turkey", "Japan"],
+      "eu_strict_ban": true,
+      "reason_en": "Banned in EU & UK due to potential DNA damage and gut inflammation.",
+      "reason_hi": "यूरोप (EU) और UK में बैन है क्योंकि यह शरीर के DNA और पेट को नुकसान पहुँचा सकता है।"
+    },
+    {
+      "id": "triclosan",
+      "keywords": ["triclosan", "triclocarban"],
+      "name_en": "Triclosan / Triclocarban",
+      "name_hi": "ट्राइक्लोसन (एंटी-बैक्टीरियल केमिकल)",
+      "banned_in": ["USA", "EU", "UK", "Japan", "Canada", "Switzerland", "Norway", "Germany", "France"],
+      "eu_strict_ban": true,
+      "reason_en": "Banned in consumer soaps in USA & EU as it disrupts hormones and causes antibiotic resistance.",
+      "reason_hi": "अमेरिका और यूरोप में साबुनों में बैन है क्योंकि यह हार्मोन बिगाड़ता है।"
+    },
+    {
+      "id": "e319",
+      "keywords": ["tbhq", "e319", "tertiary butylhydroquinone"],
+      "name_en": "TBHQ Preservative (E319)",
+      "name_hi": "TBHQ केमिकल (E319)",
+      "banned_in": ["Japan", "Norway", "EU", "Switzerland", "Germany", "France", "UK", "Sweden"],
+      "eu_strict_ban": true,
+      "reason_en": "Restricted/banned in Japan & European nations; high intake affects liver and immunity.",
+      "reason_hi": "जापान और यूरोप में सख्त बैन है; ज़्यादा मात्रा लिवर और रोग प्रतिरोधक क्षमता को कमज़ोर करती है।"
+    },
+    {
+      "id": "e102",
+      "keywords": ["tartrazine", "e102", "yellow 5", "red 40", "e129", "allura red"],
+      "name_en": "Artificial Food Dyes (E102 / Red 40)",
+      "name_hi": "नकली केमिकल रंग (E102 / Red 40)",
+      "banned_in": ["Norway", "Austria", "EU"],
+      "eu_strict_ban": true,
+      "reason_en": "Restricted in Europe with mandatory health warnings; linked to hyperactivity in children.",
+      "reason_hi": "यूरोप में इस पर सख्त चेतावनी अनिवार्य है; बच्चों में चिड़चिड़ापन और एलर्जी बढ़ाता है।"
+    }
+  ]
+}
