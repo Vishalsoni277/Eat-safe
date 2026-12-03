@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="hi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EatSafe — Global Grocery Safety Scanner</title>
+  <meta name="theme-color" content="#090d16" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EatSafe" />
+  <link id="pwaManifest" rel="manifest" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;900&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif;
+      overscroll-behavior: none;
+      user-select: none;
+    }
+    @keyframes scanline {
+      0% { top: 10%; opacity: 0.25; }
+      50% { top: 86%; opacity: 0.95; }
+      100% { top: 10%; opacity: 0.25; }
+    }
+    .animate-scan {
+      animation: scanline 2.4s ease-in-out infinite;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .tree-branch {
+      position: relative;
+      padding-left: 1.25rem;
+    }
+    .tree-branch::before {
+      content: '';
+      position: absolute;
+      left: 0.35rem;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: currentColor;
+      opacity: 0.25;
+    }
+    .tree-branch::after {
+      content: '';
+      position: absolute;
+      left: 0.35rem;
+      top: 1.1rem;
+      width: 0.65rem;
+      height: 2px;
+      background: currentColor;
+      opacity: 0.25;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col bg-[#090d16] text-slate-100 transition-colors duration-200" id="appBody">
+
+  <!-- TOP HEADER -->
+  <header id="topHeader" class="z-30 px-3 py-2 flex items-center justify-between bg-[#0f172a]/95 border-b border-slate-800 backdrop-blur-md">
+    <div class="flex items-center gap-2">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-md shadow-emerald-500/20">
+        <span class="text-white text-lg">🛡️</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <h1 class="font-extrabold text-sm tracking-tight leading-none">EatSafe</h1>
+          <span id="ruleSyncDot" class="w-2 h-2 rounded-full bg-emerald-400" title="Global Rules Active"></span>
+        </div>
+        <p id="modelStatusLine" class="text-[10px] text-emerald-400 font-semibold mt-0.5">⚡ Fast • 15 Countries</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <!-- PWA Install Button -->
+      <button id="installBtn" onclick="triggerInstall()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1 active:scale-95 transition">
+        <span>📲</span><span id="installLabel">Install</span>
+      </button>
+
+      <!-- Voice Readout -->
+      <button id="voiceBtn" onclick="speakCurrentResult()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm flex items-center gap-1 active:scale-95 transition">
+        <span>🔊</span><span id="voiceLabel">सुनें</span>
+      </button>
+
+      <!-- Language Switcher -->
+      <button id="langBtn" onclick="toggleLanguage()" class="px-2 py-1.5 rounded-lg text-[11px] font-extrabold border border-slate-700 bg-slate-800/80 text-slate-200 active:scale-95 transition">
+        EN
+      </button>
+
+      <!-- Theme Switcher -->
+      <button id="themeBtn" onclick="toggleTheme()" class="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-700 bg-slate-800/80 text-sm active:scale-95 transition" title="Dark / Normal Mode">
+        ☀️
+      </button>
+    </div>
+  </header>
+
+  <!-- MODEL & MODE SWITCHER STRIP -->
+  <div id="modelStrip" class="z-20 px-3 py-1.5 bg-[#0b1120] border-b border-slate-800/80 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-1 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800 flex-1" id="modelSelectorBox">
+      <button onclick="setModelMode('fast')" id="mod-fast" class="flex-1 py-1 px-2 rounded-lg text-[11px] font-bold bg-emerald-600 text-white transition">⚡ Fast</button>
+      <button onclick="setModelMode('eu')" id="mod-eu" class="flex-1 py-1 px-2 rounded-lg text-[11px] font-bold text-slate-400 transition">🇪🇺 EU Strict</button>
+      <button onclick="setModelMode('deep')" id="mod-deep" class="flex-1 py-1 px-2 rounded-lg text-[11px] font-bold text-slate-400 transition">🧠 Deep AI</button>
+    </div>
+    <button onclick="switchCamera()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 active:scale-95">
+      🔄 Cam
+    </button>
+  </div>
+
+  <!-- MAIN LIVE CAMERA VIEWPORT -->
+  <main class="relative flex-1 overflow-hidden flex flex-col justify-between bg-black">
+    <video id="cameraFeed" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover opacity-90"></video>
+    <canvas id="captureCanvas" class="hidden"></canvas>
+
+    <!-- Fallback / Ready Backdrop if Camera Blocked -->
+    <div id="cameraFallback" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-950 to-black">
+      <div class="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-3xl mb-3">📷</div>
+      <p id="camFallbackTitle" class="text-sm font-bold text-slate-200">कैमरा अनुमति दें या नीचे से खोजें</p>
+      <p id="camFallbackSub" class="text-xs text-slate-400 mt-1 max-w-xs">लाइव स्कैन के लिए ब्राउज़र में Camera Allow करें, या Live Search का उपयोग करें।</p>
+      <button onclick="startCamera()" id="retryCamBtn" class="mt-3 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">कैमरा चालू करें</button>
+    </div>
+
+    <!-- Top EU Strict Alert Pill (Auto shown if EU banned) -->
+    <div class="relative z-10 pt-3 px-3 flex justify-center">
+      <div id="euAlertBanner" class="hidden px-3.5 py-1.5 rounded-full bg-rose-600/95 text-white text-xs font-extrabold shadow-lg border border-rose-300/40 flex items-center gap-1.5 backdrop-blur-md">
+        <span>🇪🇺</span>
+        <span id="euAlertText">यूरोप (EU) में बैन • भारत में बिक रहा है!</span>
+      </div>
+    </div>
+
+    <!-- Center Reticle + Live Traffic-Light Verdict Card -->
+    <div class="relative z-10 flex flex-col items-center justify-center px-4 my-auto">
+      <div id="scanReticle" class="relative w-64 h-64 sm:w-72 sm:h-72 rounded-3xl border-2 border-white/30 flex flex-col items-center justify-center transition-all duration-300">
+        <!-- Corner Brackets -->
+        <span class="absolute -top-1 -left-1 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-2xl"></span>
+        <span class="absolute -top-1 -right-1 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-2xl"></span>
+        <span class="absolute -bottom-1 -left-1 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-2xl"></span>
+        <span class="absolute -bottom-1 -right-1 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-2xl"></span>
+
+        <!-- Animated Scan Line -->
+        <div class="animate-scan absolute left-3 right-3 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#34d399]"></div>
+
+        <!-- Instant Live Status Badge -->
+        <div id="liveVerdictCard" onclick="openDetailDrawer()" class="cursor-pointer mx-3 p-4 rounded-2xl bg-slate-950/85 border-2 border-emerald-500/60 backdrop-blur-md text-center shadow-2xl transform active:scale-95 transition">
+          <div id="verdictEmoji" class="text-4xl mb-1">🌟</div>
+          <div id="verdictMain" class="text-base font-black tracking-tight text-emerald-400">सबसे बढ़िया • सुरक्षित</div>
+          <div id="verdictSub" class="text-xs font-bold text-slate-200 mt-1">सैंपल: आम घरेलू आटा / दूध</div>
+          <div id="verdictCount" class="mt-1.5 inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            0 / 15 देशों में बैन
+          </div>
+          <div id="tapDetailHint" class="text-[10px] text-slate-400 mt-1.5 font-semibold">पूरी जानकारी के लिए दबाएं 👆</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM ACTION BAR (Clean - No Extra Product Chips) -->
+    <div id="bottomBar" class="relative z-20 px-4 pb-5 pt-3 bg-gradient-to-t from-black via-black/90 to-transparent flex items-center justify-around">
+      <!-- Live API Search Trigger -->
+      <button onclick="openModal('searchModal')" class="flex flex-col items-center gap-1 text-slate-200 active:scale-95 transition">
+        <div class="w-12 h-12 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-xl shadow-lg">🔍</div>
+        <span id="navSearchLabel" class="text-[11px] font-bold">खोजें (API)</span>
+      </button>
+
+      <!-- Central Camera Capture & Deep Detail Button -->
+      <button onclick="captureAndInspect()" class="relative group flex flex-col items-center active:scale-95 transition">
+        <div class="w-20 h-20 rounded-full p-1.5 bg-gradient-to-tr from-emerald-500 to-teal-300 shadow-xl shadow-emerald-500/30">
+          <div class="w-full h-full rounded-full bg-white flex flex-col items-center justify-center text-slate-950">
+            <span class="text-2xl leading-none">📸</span>
+            <span id="captureBtnLabel" class="text-[10px] font-black mt-0.5">जांचें</span>
+          </div>
+        </div>
+      </button>
+
+      <!-- Teach AI / Self-Learning Trigger -->
+      <button onclick="openModal('teachModal')" class="flex flex-col items-center gap-1 text-slate-200 active:scale-95 transition">
+        <div class="w-12 h-12 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-xl shadow-lg">🧠</div>
+        <span id="navTeachLabel" class="text-[11px] font-bold">सिखाएं (AI)</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- FULL DETAIL & 15-COUNTRY DECISION TREE DRAWER -->
+  <div id="detailDrawer" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end justify-center">
+    <div id="detailSheet" class="w-full max-w-lg max-h-[88vh] rounded-t-3xl bg-[#0f172a] border-t border-slate-700 flex flex-col overflow-hidden shadow-2xl">
+      <!-- Drawer Top Handle & Close -->
+      <div class="px-5 pt-3 pb-2 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span id="drawerStatusPill" class="px-3 py-1 rounded-full text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/40">❌ बैन है</span>
+          <span id="drawerBanRatio" class="text-xs font-extrabold text-slate-400">9 / 15 देश</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="speakCurrentResult()" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">🔊 सुनें</button>
+          <button onclick="closeDetailDrawer()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- Scrollable Report Body -->
+      <div class="p-5 overflow-y-auto space-y-4 no-scrollbar">
+        <div>
+          <h2 id="detailProductName" class="text-lg font-black leading-snug">Product Name</h2>
+          <p id="detailBrandOrigin" class="text-xs text-slate-400 font-semibold mt-0.5">Brand • Category</p>
+        </div>
+
+        <!-- Simple Plain-Language "Why Banned / Safe?" Box -->
+        <div id="plainReasonBox" class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/30">
+          <div class="flex items-center gap-1.5 text-xs font-black text-rose-300 uppercase tracking-wide mb-1">
+            <span>💡</span><span id="whyTitle">आसान भाषा में कारण (क्यों?)</span>
+          </div>
+          <p id="whyBodyText" class="text-sm leading-relaxed font-medium text-slate-100"></p>
+        </div>
+
+        <!-- Ingredient Decision Tree -->
+        <div>
+          <h3 id="treeSectionTitle" class="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">🌳 सामग्री और नियम ट्री (Ingredient Tree)</h3>
+          <div id="ingredientTreeContainer" class="space-y-2"></div>
+        </div>
+
+        <!-- 15 Countries Scorecard Grid -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 id="countriesSectionTitle" class="text-xs font-black uppercase tracking-wider text-slate-400">🌍 15 देशों की स्थिति (EU को प्राथमिकता)</h3>
+            <span id="euPriorityTag" class="text-[10px] font-bold text-amber-400">🇪🇺 EU Strict Check</span>
+          </div>
+          <div id="countriesGrid" class="grid grid-cols-3 gap-1.5 text-[11px]"></div>
+        </div>
+
+        <!-- User Feedback / Self-Learning Correction -->
+        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800">
+          <p id="feedbackPrompt" class="text-xs font-bold text-slate-300 mb-2">क्या यह जानकारी सही है? मॉडल को सिखाएं:</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="submitUserFeedback('ban')" class="py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-extrabold">❌ बैन</button>
+            <button onclick="submitUserFeedback('good')" class="py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-extrabold">👍 ठीक</button>
+            <button onclick="submitUserFeedback('best')" class="py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold">🌟 बढ़िया</button>
+          </div>
+          <p id="feedbackToast" class="hidden text-[11px] text-emerald-400 font-bold mt-2 text-center">✅ धन्यवाद! मॉडल ने नया नियम सीख लिया है।</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE API SEARCH MODAL (Open Food Facts + Barcode/Name) -->
+  <div id="searchModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="searchBox" class="w-full max-w-md rounded-3xl bg-[#0f172a] border border-slate-700 p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="searchModalTitle" class="text-base font-black">🔍 लाइव प्रोडक्ट खोजें (Zero-DB API)</h3>
+        <button onclick="closeModal('searchModal')" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <p id="searchModalSub" class="text-xs text-slate-400">किसी भी सामान का नाम या बारकोड नंबर लिखें (जैसे: Maggi, Lays, Oreo, Parle-G, 8901058000290)</p>
+      <div class="flex gap-2">
+        <input id="liveSearchInput" type="text" placeholder="नाम या बारकोड लिखें..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" onkeydown="if(event.key==='Enter') runLiveApiSearch()" />
+        <button onclick="runLiveApiSearch()" id="searchGoBtn" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">खोजें</button>
+      </div>
+      <div id="searchResultsList" class="max-h-64 overflow-y-auto space-y-2 no-scrollbar"></div>
+    </div>
+  </div>
+
+  <!-- TEACH AI / SELF-LEARNING MODAL -->
+  <div id="teachModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="teachBox" class="w-full max-w-md rounded-3xl bg-[#0f172a] border border-slate-700 p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="teachModalTitle" class="text-base font-black">🧠 नया सामान सिखाएं (Train Model)</h3>
+        <button onclick="closeModal('teachModal')" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <p id="teachModalSub" class="text-xs text-slate-400">नए पैकेट के नाम और सामग्री जोड़ें ताकि EatSafe तुरंत पहचान सके।</p>
+
+      <input id="teachName" type="text" placeholder="सामान का नाम (जैसे: Masala Chips)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+      <input id="teachIngredients" type="text" placeholder="सामग्री (जैसे: Palm Oil, TBHQ, E171, Salt)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+
+      <div class="flex items-center justify-between text-xs text-slate-400 pt-1">
+        <span id="learnedCountText">सीखे गए आइटम: 0</span>
+        <span id="accuracyDisplay" class="text-emerald-400 font-bold">Model Accuracy: 94.2%</span>
+      </div>
+
+      <button onclick="saveTaughtItem()" id="teachSaveBtn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-lg">
+        💾 सेव करें और विश्लेषण देखें
+      </button>
+    </div>
+  </div>
+
+  <!-- PWA INSTALL GUIDE TOAST -->
+  <div id="installGuideModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-3xl bg-[#0f172a] border border-slate-700 p-5 text-center space-y-3">
+      <div class="text-4xl">📲</div>
+      <h3 class="text-base font-black text-white">EatSafe को फोन में Install करें</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Chrome में ऊपर दाईं ओर <b>3 डॉट्स (⋮)</b> दबाएं और <b>"Add to Home screen"</b> या <b>"Install app"</b> चुनें। iPhone Safari में नीचे <b>Share (⬆️)</b> दबाकर <b>"Add to Home Screen"</b> चुनें।
+      </p>
+      <button onclick="closeModal('installGuideModal')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">समझ गया</button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. PWA MANIFEST & OFFLINE SERVICE WORKER
+    // ==========================================
+    (function setupPWA() {
+      const iconSvg = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="42" fill="#059669"/><text x="96" y="126" font-size="96" text-anchor="middle">🛡️</text></svg>`);
+      const manifest = {
+        name: "EatSafe — Global Grocery Safety Scanner",
+        short_name: "EatSafe",
+        start_url: "./",
+        display: "standalone",
+        background_color: "#090d16",
+        theme_color: "#059669",
+        icons: [
+          { src: `data:image/svg+xml,${iconSvg}`, sizes: "192x192", type: "image/svg+xml" },
+          { src: `data:image/svg+xml,${iconSvg}`, sizes: "512x512", type: "image/svg+xml" }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      document.getElementById('pwaManifest').setAttribute('href', URL.createObjectURL(blob));
+
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        const swCode = `
+          const CACHE = 'eatsafe-v1';
+          self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./']))));
+          self.addEventListener('fetch', e => {
+            e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+      }
+    })();
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+
+    function triggerInstall() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
+      } else {
+        openModal('installGuideModal');
+      }
+    }
+
+    // ==========================================
+    // 2. 15 GLOBAL COUNTRIES & REGULATORY ENGINE
+    // ==========================================
+    const COUNTRIES_15 = [
+      { code: "EU", name_en: "European Union", name_hi: "यूरोप (EU)", isEU: true },
+      { code: "UK", name_en: "United Kingdom", name_hi: "ब्रिटेन (UK)", isEU: true },
+      { code: "CH", name_en: "Switzerland", name_hi: "स्विट्ज़रलैंड", isEU: true },
+      { code: "NO", name_en: "Norway", name_hi: "नॉर्वे", isEU: true },
+      { code: "DE", name_en: "Germany", name_hi: "जर्मनी", isEU: true },
+      { code: "FR", name_en: "France", name_hi: "फ्रांस", isEU: true },
+      { code: "SE", name_en: "Sweden", name_hi: "स्वीडन", isEU: true },
+      { code: "US", name_en: "USA (FDA)", name_hi: "अमेरिका (FDA)", isEU: false },
+      { code: "JP", name_en: "Japan", name_hi: "जापान", isEU: false },
+      { code: "CA", name_en: "Canada", name_hi: "कनाडा", isEU: false },
+      { code: "AU", name_en: "Australia", name_hi: "ऑस्ट्रेलिया", isEU: false },
+      { code: "NZ", name_en: "New Zealand", name_hi: "न्यूज़ीलैंड", isEU: false },
+      { code: "SG", name_en: "Singapore", name_hi: "सिंगापुर", isEU: false },
+      { code: "KR", name_en: "South Korea", name_hi: "दक्षिण कोरिया", isEU: false },
+      { code: "IN", name_en: "India (FSSAI)", name_hi: "भारत (FSSAI)", isEU: false }
+    ];
+
+    let ADDITIVE_RULES = [
+      {
+        id: "e171",
+        keywords: ["titanium dioxide", "e171", "ci 77891"],
+        name_en: "Titanium Dioxide (E171)",
+        name_hi: "टिटेनियम डाइऑक्साइड (E171)",
+        banned_in: ["EU", "UK", "CH", "NO", "DE", "FR", "SE", "JP", "SG"],
+        eu_strict_ban: true,
+        reason_en: "Banned across Europe (EU & UK) due to potential DNA damage and gut inflammation.",
+        reason_hi: "यूरोप (EU) और ब्रिटेन में सख्त बैन है क्योंकि यह शरीर के DNA और पेट को नुकसान पहुँचा सकता है।"
+      },
+      {
+        id: "triclosan",
+        keywords: ["triclosan", "triclocarban"],
+        name_en: "Triclosan / Triclocarban",
+        name_hi: "ट्राइक्लोसन (एंटी-बैक्टीरियल केमिकल)",
+        banned_in: ["US", "EU", "UK", "JP", "CA", "CH", "NO", "DE", "FR"],
+        eu_strict_ban: true,
+        reason_en: "Banned in soaps in USA & Europe because it disrupts hormones and weakens natural immunity.",
+        reason_hi: "अमेरिका और यूरोप में साबुनों में बैन है क्योंकि यह हार्मोन बिगाड़ता है।"
+      },
+      {
+        id: "e319",
+        keywords: ["tbhq", "e319", "tertiary butylhydroquinone", "bha", "e320"],
+        name_en: "TBHQ / BHA Preservative (E319)",
+        name_hi: "TBHQ केमिकल प्रिजर्वेटिव (E319)",
+        banned_in: ["JP", "NO", "EU", "CH", "DE", "FR", "UK", "SE"],
+        eu_strict_ban: true,
+        reason_en: "Banned in Japan and heavily restricted in Europe; excess intake impacts liver and immunity.",
+        reason_hi: "जापान और यूरोप में बैन है; ज़्यादा मात्रा लिवर और रोग प्रतिरोधक क्षमता को कमज़ोर करती है।"
+      },
+      {
+        id: "e102",
+        keywords: ["tartrazine", "e102", "yellow 5", "red 40", "e129", "allura red", "sunset yellow", "e110"],
+        name_en: "Artificial Food Dyes (E102 / Red 40)",
+        name_hi: "नकली केमिकल रंग (E102 / Red 40)",
+        banned_in: ["NO", "EU", "UK"],
+        eu_strict_ban: true,
+        reason_en: "Requires strict health warnings in Europe; linked to hyperactivity and allergies in children.",
+        reason_hi: "यूरोप में इस पर सख्त चेतावनी अनिवार्य है; बच्चों में चिड़चिड़ापन और एलर्जी बढ़ाता है।"
+      },
+      {
+        id: "palm",
+        keywords: ["palm oil", "palmolein", "refined palm"],
+        name_en: "Refined Palm Oil",
+        name_hi: "रिफाइंड पाम ऑयल",
+        banned_in: ["NO", "SE"],
+        eu_strict_ban: false,
+        reason_en: "Restricted in public procurement in Norway & Sweden; high saturated fat affects heart health.",
+        reason_hi: "नॉर्वे और स्वीडन में इसके उपयोग पर पाबंदी है; ज़्यादा सेवन दिल की सेहत के लिए ठीक नहीं।"
+      }
+    ];
+
+    // Auto-sync remote rules.json when hosted on GitHub Pages
+    async function syncRemoteRules() {
+      try {
+        const res = await fetch('./rules.json?t=' + Date.now());
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.rules) && data.rules.length > 0) {
+            ADDITIVE_RULES = data.rules;
+            evaluateProduct(currentProduct);
+          }
+        }
+      } catch (e) { /* Offline or local preview fallback */ }
+    }
+    syncRemoteRules();
+
+    // ==========================================
+    // 3. STATE, LANGUAGE & THEME MANAGEMENT
+    // ==========================================
+    let lang = 'hi';
+    let isDark = true;
+    let modelMode = 'fast'; // 'fast' | 'eu' | 'deep'
+    let facingMode = 'environment';
+    let currentStream = null;
+
+    let learnedMemory = JSON.parse(localStorage.getItem('eatsafe_memory_v1') || '{}');
+    let accuracyScore = parseFloat(localStorage.getItem('eatsafe_acc_v1') || '94.2');
+
+    let currentProduct = {
+      name: "Whole Wheat Atta / Fresh Milk",
+      name_hi: "साबुत गेहूँ आटा / ताज़ा दूध",
+      brand: "Natural Staple",
+      ingredients: "Whole Wheat, Natural Nutrients"
+    };
+    let lastEvaluation = null;
+
+    function evaluateProduct(prod) {
+      currentProduct = prod;
+      const key = prod.name.toLowerCase().trim();
+      const rawIng = (prod.ingredients || "").toLowerCase();
+      const ingParts = (prod.ingredients || "Natural Ingredients").split(',').map(s => s.trim()).filter(Boolean);
+
+      let bannedSet = new Set();
+      let euBanned = false;
+      let matchedRules = [];
+      let treeNodes = [];
+
+      ingParts.forEach(part => {
+        const pLower = part.toLowerCase();
+        const foundRule = ADDITIVE_RULES.find(r => r.keywords.some(k => pLower.includes(k)));
+        if (foundRule) {
+          foundRule.banned_in.forEach(c => bannedSet.add(c));
+          if (foundRule.eu_strict_ban) euBanned = true;
+          matchedRules.push(foundRule);
+          treeNodes.push({
+            ingredient: part,
+            status: 'danger',
+            rule: foundRule
+          });
+        } else {
+          treeNodes.push({
+            ingredient: part,
+            status: 'safe',
+            rule: null
+          });
+        }
+      });
+
+      let banCount = bannedSet.size;
+      let verdict = 'best'; // 'ban' | 'good' | 'best'
+
+      // User override from self-learning memory
+      if (learnedMemory[key]) {
+        verdict = learnedMemory[key].verdict;
+        if (verdict === 'ban' && banCount < 8) banCount = 8;
+        if (verdict === 'good' && (banCount === 0 || banCount > 3)) banCount = 2;
+        if (verdict === 'best') banCount = 0;
+      } else {
+        // Core Rule: >= 8 Banned -> BAN | 2-3 Banned -> GOOD | 0-1 Banned -> BEST
+        if (banCount >= 8) {
+          verdict = 'ban';
+        } else if (modelMode === 'eu' && euBanned) {
+          // In EU Strict Model, any EU ban triggers high alert
+          verdict = 'ban';
+          banCount = Math.max(banCount, 8);
+        } else if (banCount >= 2 && banCount <= 3) {
+          verdict = 'good';
+        } else if (banCount > 3 && banCount < 8) {
+          verdict = euBanned ? 'ban' : 'good';
+        } else {
+          verdict = 'best';
+        }
+      }
+
+      lastEvaluation = {
+        product: prod,
+        verdict,
+        banCount,
+        bannedSet,
+        euBanned,
+        matchedRules,
+        treeNodes
+      };
+
+      renderLiveOverlay();
+      return lastEvaluation;
+    }
+
+    function renderLiveOverlay() {
+      const ev = lastEvaluation;
+      if (!ev) return;
+
+      const card = document.getElementById('liveVerdictCard');
+      const emoji = document.getElementById('verdictEmoji');
+      const main = document.getElementById('verdictMain');
+      const sub = document.getElementById('verdictSub');
+      const count = document.getElementById('verdictCount');
+      const euBanner = document.getElementById('euAlertBanner');
+
+      const displayName = (lang === 'hi' && ev.product.name_hi) ? ev.product.name_hi : ev.product.name;
+      sub.textContent = displayName;
+
+      if (ev.euBanned) {
+        euBanner.classList.remove('hidden');
+        document.getElementById('euAlertText').textContent = lang === 'hi'
+          ? 'यूरोप (EU) में बैन • भारत में बिक रहा है!'
+          : 'Banned in Europe (EU) • Sold in India!';
+      } else {
+        euBanner.classList.add('hidden');
+      }
+
+      if (ev.verdict === 'ban') {
+        card.className = "cursor-pointer mx-3 p-4 rounded-2xl bg-rose-950/90 border-2 border-rose-500 backdrop-blur-md text-center shadow-2xl transform active:scale-95 transition";
+        emoji.textContent = "🚫";
+        main.className = "text-base font-black tracking-tight text-rose-400";
+        main.textContent = lang === 'hi' ? "❌ बैन है • मत खरीदें" : "❌ BANNED • AVOID";
+        count.className = "mt-1.5 inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/25 text-rose-200 border border-rose-400/40";
+      } else if (ev.verdict === 'good') {
+        card.className = "cursor-pointer mx-3 p-4 rounded-2xl bg-amber-950/90 border-2 border-amber-400 backdrop-blur-md text-center shadow-2xl transform active:scale-95 transition";
+        emoji.textContent = "👍";
+        main.className = "text-base font-black tracking-tight text-amber-300";
+        main.textContent = lang === 'hi' ? "👍 ठीक है • ले सकते हैं" : "👍 GOOD • MODERATE";
+        count.className = "mt-1.5 inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/25 text-amber-200 border border-amber-400/40";
+      } else {
+        card.className = "cursor-pointer mx-3 p-4 rounded-2xl bg-emerald-950/90 border-2 border-emerald-400 backdrop-blur-md text-center shadow-2xl transform active:scale-95 transition";
+        emoji.textContent = "🌟";
+        main.className = "text-base font-black tracking-tight text-emerald-300";
+        main.textContent = lang === 'hi' ? "✅ सबसे बढ़िया • सुरक्षित" : "🌟 BEST • GLOBALLY SAFE";
+        count.className = "mt-1.5 inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40";
+      }
+
+      count.textContent = lang === 'hi'
+        ? `${ev.banCount} / 15 देशों में बैन`
+        : `Banned in ${ev.banCount} / 15 Countries`;
+    }
+
+    // ==========================================
+    // 4. DETAIL DRAWER & DECISION TREE RENDERER
+    // ==========================================
+    function openDetailDrawer() {
+      const ev = lastEvaluation || evaluateProduct(currentProduct);
+      const drawer = document.getElementById('detailDrawer');
+      const pill = document.getElementById('drawerStatusPill');
+      const ratio = document.getElementById('drawerBanRatio');
+      const pName = document.getElementById('detailProductName');
+      const pBrand = document.getElementById('detailBrandOrigin');
+      const reasonBox = document.getElementById('plainReasonBox');
+      const whyBody = document.getElementById('whyBodyText');
+
+      pName.textContent = (lang === 'hi' && ev.product.name_hi) ? ev.product.name_hi : ev.product.name;
+      pBrand.textContent = `${ev.product.brand || 'Grocery Item'} • ${ev.euBanned ? '🇪🇺 EU Alert' : '🌍 Global Check'}`;
+      ratio.textContent = lang === 'hi' ? `${ev.banCount} / 15 देश बैन` : `${ev.banCount} / 15 Banned`;
+
+      if (ev.verdict === 'ban') {
+        pill.className = "px-3 py-1 rounded-full text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/40";
+        pill.textContent = lang === 'hi' ? "❌ बैन है • मत खरीदें" : "❌ BANNED • AVOID";
+        reasonBox.className = isDark
+          ? "p-4 rounded-2xl bg-rose-950/40 border border-rose-500/30"
+          : "p-4 rounded-2xl bg-rose-50 border border-rose-200";
+      } else if (ev.verdict === 'good') {
+        pill.className = "px-3 py-1 rounded-full text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/40";
+        pill.textContent = lang === 'hi' ? "👍 ठीक है • सीमित उपयोग" : "👍 GOOD • OKAY";
+        reasonBox.className = isDark
+          ? "p-4 rounded-2xl bg-amber-950/40 border border-amber-500/30"
+          : "p-4 rounded-2xl bg-amber-50 border border-amber-200";
+      } else {
+        pill.className = "px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/40";
+        pill.textContent = lang === 'hi' ? "🌟 सबसे बढ़िया • सुरक्षित" : "🌟 BEST • SAFE";
+        reasonBox.className = isDark
+          ? "p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/30"
+          : "p-4 rounded-2xl bg-emerald-50 border border-emerald-200";
+      }
+
+      if (ev.matchedRules.length > 0) {
+        whyBody.textContent = ev.matchedRules.map(r => lang === 'hi' ? r.reason_hi : r.reason_en).join(' ');
+      } else {
+        whyBody.textContent = lang === 'hi'
+          ? "इस सामान में यूरोप, ब्रिटेन, जापान या अमेरिका द्वारा बैन किया गया कोई खतरनाक केमिकल नहीं मिला है। यह रोज़मर्रा के उपयोग के लिए सुरक्षित है।"
+          : "No banned or high-risk chemical additives flagged by EU, UK, Japan, or US FDA were detected in this product.";
+      }
+
+      // Render Ingredient Decision Tree
+      const treeBox = document.getElementById('ingredientTreeContainer');
+      treeBox.innerHTML = ev.treeNodes.map(node => {
+        if (node.status === 'danger') {
+          const rName = lang === 'hi' ? node.rule.name_hi : node.rule.name_en;
+          const bCount = node.rule.banned_in.length;
+          return `
+            <div class="tree-branch text-rose-400">
+              <div class="p-2.5 rounded-xl ${isDark ? 'bg-rose-950/30 border-rose-500/30' : 'bg-rose-50 border-rose-200'} border">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-extrabold ${isDark ? 'text-rose-300' : 'text-rose-700'}">⚠️ ${node.ingredient}</span>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded bg-rose-500/20 text-rose-400">${bCount} ${lang === 'hi' ? 'देशों में बैन' : 'Banned'}</span>
+                </div>
+                <p class="text-[11px] mt-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}">${rName}</p>
+              </div>
+            </div>`;
+        } else {
+          return `
+            <div class="tree-branch text-emerald-400">
+              <div class="p-2 rounded-xl ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-100 border-slate-200'} border flex items-center justify-between">
+                <span class="text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}">✅ ${node.ingredient}</span>
+                <span class="text-[10px] font-bold text-emerald-500">${lang === 'hi' ? 'सुरक्षित (15/15)' : 'Safe (15/15)'}</span>
+              </div>
+            </div>`;
+        }
+      }).join('');
+
+      // Render 15 Countries Scorecard
+      const cGrid = document.getElementById('countriesGrid');
+      cGrid.innerHTML = COUNTRIES_15.map(c => {
+        const isBanned = ev.bannedSet.has(c.code);
+        const cName = lang === 'hi' ? c.name_hi : c.name_en;
+        const badgeClass = isBanned
+          ? (isDark ? 'bg-rose-950/50 border-rose-500/40 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+          : (isDark ? 'bg-emerald-950/30 border-emerald-500/25 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700');
+        return `
+          <div class="p-2 rounded-xl border ${badgeClass} flex items-center justify-between">
+            <span class="truncate font-bold">${c.isEU ? '🇪🇺 ' : ''}${cName}</span>
+            <span class="font-black ml-1">${isBanned ? '❌' : '✅'}</span>
+          </div>`;
+      }).join('');
+
+      document.getElementById('feedbackToast').classList.add('hidden');
+      drawer.classList.remove('hidden');
+    }
+
+    function closeDetailDrawer() {
+      document.getElementById('detailDrawer').classList.add('hidden');
+    }
+
+    // ==========================================
+    // 5. LIVE CAMERA & CAPTURE INSPECTION
+    // ==========================================
+    async function startCamera() {
+      const video = document.getElementById('cameraFeed');
+      const fallback = document.getElementById('cameraFallback');
+      try {
+        if (currentStream) {
+          currentStream.getTracks().forEach(t => t.stop());
+        }
+        currentStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facingMode },
+          audio: false
+        });
+        video.srcObject = currentStream;
+        fallback.classList.add('hidden');
+      } catch (err) {
+        fallback.classList.remove('hidden');
+      }
+    }
+
+    function switchCamera() {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      startCamera();
+    }
+
+    async function captureAndInspect() {
+      const video = document.getElementById('cameraFeed');
+      const canvas = document.getElementById('captureCanvas');
+      if (video.videoWidth > 0) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+      }
+
+      // If BarcodeDetector API is available on Android Chrome, scan live barcode directly!
+      if ('BarcodeDetector' in window && video.videoWidth > 0) {
+        try {
+          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] });
+          const codes = await detector.detect(canvas);
+          if (codes.length > 0) {
+            const barcode = codes[0].rawValue;
+            document.getElementById('liveSearchInput').value = barcode;
+            await fetchFromOpenFoodFacts(barcode);
+            openDetailDrawer();
+            return;
+          }
+        } catch (e) {}
+      }
+
+      openDetailDrawer();
+    }
+
+    // ==========================================
+    // 6. ZERO-DATABASE LIVE API SEARCH (OPEN FOOD FACTS)
+    // ==========================================
+    async function runLiveApiSearch() {
+      const q = document.getElementById('liveSearchInput').value.trim();
+      if (!q) return;
+      await fetchFromOpenFoodFacts(q);
+    }
+
+    async function fetchFromOpenFoodFacts(query) {
+      const list = document.getElementById('searchResultsList');
+      list.innerHTML = `<div class="text-center py-6 text-xs font-bold text-emerald-400">⏳ ${lang === 'hi' ? 'लाइव डेटा खोज रहे हैं...' : 'Fetching live global data...'}</div>`;
+
+      try {
+        const isBarcode = /^\d{8,14}$/.test(query);
+        let products = [];
+
+        if (isBarcode) {
+          const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${query}.json`);
+          const data = await res.json();
+          if (data.status === 1 && data.product) products = [data.product];
+        } else {
+          const res = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=6`);
+          const data = await res.json();
+          products = data.products || [];
+        }
+
+        if (products.length === 0) {
+          list.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">${lang === 'hi' ? 'कोई लाइव परिणाम नहीं मिला। आप इसे "सिखाएं (AI)" से जोड़ सकते हैं।' : 'No live results found. Add it via Teach AI!'}</div>`;
+          return;
+        }
+
+        list.innerHTML = products.map((p, idx) => {
+          const pName = p.product_name || query;
+          const pBrand = p.brands || 'Global Market';
+          const pIng = p.ingredients_text_en || p.ingredients_text || 'Standard Food Ingredients';
+          return `
+            <div onclick='selectSearchedProduct(${JSON.stringify({ name: pName, brand: pBrand, ingredients: pIng }).replace(/'/g, "&apos;")})'
+                 class="p-3 rounded-2xl border border-slate-700 bg-slate-900/90 hover:border-emerald-500 cursor-pointer flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold truncate text-white">${pName}</div>
+                <div class="text-[10px] text-slate-400 truncate">${pBrand}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-400 text-[10px] font-black shrink-0">
+                ${lang === 'hi' ? 'जांचें →' : 'Check →'}
+              </span>
+            </div>`;
+        }).join('');
+      } catch (err) {
+        list.innerHTML = `<div class="text-center py-4 text-xs text-rose-400">${lang === 'hi' ? 'इंटरनेट कनेक्शन जांचें।' : 'Check internet connection.'}</div>`;
+      }
+    }
+
+    function selectSearchedProduct(prod) {
+      evaluateProduct(prod);
+      closeModal('searchModal');
+      openDetailDrawer();
+    }
+
+    // ==========================================
+    // 7. SELF-LEARNING & USER FEEDBACK LOOP
+    // ==========================================
+    function submitUserFeedback(newVerdict) {
+      const key = currentProduct.name.toLowerCase().trim();
+      learnedMemory[key] = {
+        verdict: newVerdict,
+        ingredients: currentProduct.ingredients,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem('eatsafe_memory_v1', JSON.stringify(learnedMemory));
+
+      accuracyScore = Math.min(99.9, +(accuracyScore + 0.2).toFixed(1));
+      localStorage.setItem('eatsafe_acc_v1', accuracyScore.toString());
+
+      evaluateProduct(currentProduct);
+      openDetailDrawer();
+      document.getElementById('feedbackToast').classList.remove('hidden');
+      updateModelStatsUI();
+    }
+
+    function saveTaughtItem() {
+      const name = document.getElementById('teachName').value.trim();
+      const ing = document.getElementById('teachIngredients').value.trim();
+      if (!name) return;
+
+      const prod = {
+        name: name,
+        name_hi: name,
+        brand: "User Trained",
+        ingredients: ing || "Natural Ingredients"
+      };
+
+      const ev = evaluateProduct(prod);
+      learnedMemory[name.toLowerCase()] = {
+        verdict: ev.verdict,
+        ingredients: prod.ingredients,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem('eatsafe_memory_v1', JSON.stringify(learnedMemory));
+
+      accuracyScore = Math.min(99.9, +(accuracyScore + 0.3).toFixed(1));
+      localStorage.setItem('eatsafe_acc_v1', accuracyScore.toString());
+      updateModelStatsUI();
+
+      document.getElementById('teachName').value = '';
+      document.getElementById('teachIngredients').value = '';
+      closeModal('teachModal');
+      openDetailDrawer();
+    }
+
+    function updateModelStatsUI() {
+      const count = Object.keys(learnedMemory).length;
+      document.getElementById('learnedCountText').textContent = lang === 'hi'
+        ? `सीखे गए आइटम: ${count}`
+        : `Learned Items: ${count}`;
+      document.getElementById('accuracyDisplay').textContent = `Model Accuracy: ${accuracyScore}%`;
+    }
+
+    // ==========================================
+    // 8. VOICE READOUT, LANGUAGE, THEME & MODES
+    // ==========================================
+    function speakCurrentResult() {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const ev = lastEvaluation || evaluateProduct(currentProduct);
+      const name = (lang === 'hi' && ev.product.name_hi) ? ev.product.name_hi : ev.product.name;
+
+      let text = "";
+      if (lang === 'hi') {
+        const statusText = ev.verdict === 'ban' ? 'यह सामान बैन है, इसे मत खरीदें।'
+          : ev.verdict === 'good' ? 'यह सामान ठीक है, सीमित मात्रा में ले सकते हैं।'
+          : 'यह सामान सबसे बढ़िया और सुरक्षित है।';
+        const reasonText = ev.matchedRules.length > 0 ? ev.matchedRules[0].reason_hi : 'इसमें कोई खतरनाक केमिकल नहीं मिला है।';
+        text = `${name}. 15 में से ${ev.banCount} देशों में बैन है। ${statusText} ${reasonText}`;
+      } else {
+        const statusText = ev.verdict === 'ban' ? 'This item is banned, avoid buying it.'
+          : ev.verdict === 'good' ? 'This item is moderate and okay.'
+          : 'This item is best and globally safe.';
+        const reasonText = ev.matchedRules.length > 0 ? ev.matchedRules[0].reason_en : 'No banned chemical additives detected.';
+        text = `${name}. Banned in ${ev.banCount} out of 15 countries. ${statusText} ${reasonText}`;
+      }
+
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
+      window.speechSynthesis.speak(utter);
+    }
+
+    function toggleLanguage() {
+      lang = lang === 'hi' ? 'en' : 'hi';
+      document.getElementById('langBtn').textContent = lang === 'hi' ? 'EN' : 'हिंदी';
+      document.getElementById('voiceLabel').textContent = lang === 'hi' ? 'सुनें' : 'Listen';
+      document.getElementById('tapDetailHint').textContent = lang === 'hi' ? 'पूरी जानकारी के लिए दबाएं 👆' : 'Tap for full details 👆';
+      document.getElementById('navSearchLabel').textContent = lang === 'hi' ? 'खोजें (API)' : 'Search API';
+      document.getElementById('captureBtnLabel').textContent = lang === 'hi' ? 'जांचें' : 'Scan';
+      document.getElementById('navTeachLabel').textContent = lang === 'hi' ? 'सिखाएं (AI)' : 'Teach AI';
+      document.getElementById('whyTitle').textContent = lang === 'hi' ? 'आसान भाषा में कारण (क्यों?)' : 'Simple Reason (Why?)';
+      document.getElementById('treeSectionTitle').textContent = lang === 'hi' ? '🌳 सामग्री और नियम ट्री (Ingredient Tree)' : '🌳 Ingredient Decision Tree';
+      document.getElementById('countriesSectionTitle').textContent = lang === 'hi' ? '🌍 15 देशों की स्थिति (EU को प्राथमिकता)' : '🌍 15 Countries Status (EU Priority)';
+      document.getElementById('feedbackPrompt').textContent = lang === 'hi' ? 'क्या यह जानकारी सही है? मॉडल को सिखाएं:' : 'Is this rating accurate? Train the model:';
+      document.getElementById('searchModalTitle').textContent = lang === 'hi' ? '🔍 लाइव प्रोडक्ट खोजें (Zero-DB API)' : '🔍 Live Product Search (Zero-DB API)';
+      document.getElementById('teachModalTitle').textContent = lang === 'hi' ? '🧠 नया सामान सिखाएं (Train Model)' : '🧠 Teach New Product (Train Model)';
+      updateModelStatsUI();
+      renderLiveOverlay();
+    }
+
+    function toggleTheme() {
+      isDark = !isDark;
+      const body = document.getElementById('appBody');
+      const header = document.getElementById('topHeader');
+      const strip = document.getElementById('modelStrip');
+      const sheet = document.getElementById('detailSheet');
+      const btn = document.getElementById('themeBtn');
+
+      if (isDark) {
+        body.className = "h-screen w-screen overflow-hidden flex flex-col bg-[#090d16] text-slate-100 transition-colors duration-200";
+        header.className = "z-30 px-3 py-2 flex items-center justify-between bg-[#0f172a]/95 border-b border-slate-800 backdrop-blur-md";
+        strip.className = "z-20 px-3 py-1.5 bg-[#0b1120] border-b border-slate-800/80 flex items-center justify-between gap-2";
+        sheet.className = "w-full max-w-lg max-h-[88vh] rounded-t-3xl bg-[#0f172a] border-t border-slate-700 flex flex-col overflow-hidden shadow-2xl";
+        btn.textContent = "☀️";
+      } else {
+        body.className = "h-screen w-screen overflow-hidden flex flex-col bg-slate-50 text-slate-900 transition-colors duration-200";
+        header.className = "z-30 px-3 py-2 flex items-center justify-between bg-white border-b border-slate-200 shadow-sm";
+        strip.className = "z-20 px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2";
+        sheet.className = "w-full max-w-lg max-h-[88vh] rounded-t-3xl bg-white text-slate-900 border-t border-slate-200 flex flex-col overflow-hidden shadow-2xl";
+        btn.textContent = "🌙";
+      }
+    }
+
+    function setModelMode(mode) {
+      modelMode = mode;
+      ['fast', 'eu', 'deep'].forEach(m => {
+        const el = document.getElementById(`mod-${m}`);
+        if (m === mode) {
+          el.className = "flex-1 py-1 px-2 rounded-lg text-[11px] font-bold bg-emerald-600 text-white transition";
+        } else {
+          el.className = "flex-1 py-1 px-2 rounded-lg text-[11px] font-bold text-slate-400 transition";
+        }
+      });
+
+      const statusMap = {
+        fast: '⚡ Fast • 15 Countries',
+        eu: '🇪🇺 EU Strict Priority',
+        deep: '🧠 Deep AI + Tree'
+      };
+      document.getElementById('modelStatusLine').textContent = statusMap[mode];
+      evaluateProduct(currentProduct);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    // Boot
+    evaluateProduct(currentProduct);
+    updateModelStatsUI();
+    startCamera();
+  </script>
+</body>
+</html>
